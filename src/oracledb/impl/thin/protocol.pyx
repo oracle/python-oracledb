@@ -138,8 +138,9 @@ cdef class Protocol(BaseProtocol):
         self._request_lock = threading.Lock()
 
     cdef int _connect_tcp(self, ConnectParamsImpl params,
-                          Description description, Address address, str host,
-                          int port, str connect_string) except -1:
+                          Description description, Address address,
+                          list expected_names, str host, int port,
+                          str connect_string) except -1:
         """
         Creates a socket on which to communicate using the provided parameters.
         If a proxy is configured, a connection to the proxy is established and
@@ -187,7 +188,8 @@ cdef class Protocol(BaseProtocol):
         if use_tcps:
             self._caps.supports_oob = False
             self._transport.create_ssl_context(params, description, address)
-            self._transport.negotiate_tls(sock, params, address, description)
+            self._transport.negotiate_tls(sock, params, expected_names,
+                                          description)
 
     cdef int _process_message(self, Message message) except -1:
         cdef uint32_t timeout = message.conn_impl._call_timeout
@@ -349,8 +351,8 @@ cdef class BaseAsyncProtocol(BaseProtocol):
         self._caps.supports_oob = False
 
     async def _connect_tcp(self, ConnectParamsImpl params,
-                           Description description, Address address, str host,
-                           int port):
+                           Description description, Address address,
+                           list expected_names, str host, int port):
         """
         Creates a socket on which to communicate using the provided parameters.
         If a proxy is configured, a connection to the proxy is established and
@@ -401,7 +403,7 @@ cdef class BaseAsyncProtocol(BaseProtocol):
         if use_tcps:
             self._transport.create_ssl_context(params, description, address)
             return await self._transport.negotiate_tls_async(
-                self, params, address, description
+                self, params, expected_names, description
             )
 
     async def _process_message(self, Message message):

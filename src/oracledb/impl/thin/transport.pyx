@@ -418,7 +418,8 @@ cdef class Transport:
         data_ready[0] = bool(read_socks)
 
     cdef int negotiate_tls(self, object sock, ConnectParamsImpl params,
-                           Address address, Description description) except -1:
+                           list expected_names,
+                           Description description) except -1:
         """
         Negotiate TLS on the socket.
         """
@@ -429,9 +430,10 @@ cdef class Transport:
         )
         if description.ssl_server_dn_match and not params.use_eztls:
             check_server_dn(self._transport, description.ssl_server_cert_dn,
-                            address.host)
+                            expected_names)
 
-    cdef int renegotiate_tls(self, ConnectParamsImpl params, Address address,
+    cdef int renegotiate_tls(self, ConnectParamsImpl params,
+                             list expected_names,
                              Description description) except -1:
         """
         Renegotiate TLS on the socket.
@@ -439,10 +441,11 @@ cdef class Transport:
         orig_sock = self._transport
         sock = socket.socket(family=orig_sock.family, type=orig_sock.type,
                              proto=orig_sock.proto, fileno=orig_sock.detach())
-        self.negotiate_tls(sock, params, address, description)
+        self.negotiate_tls(sock, params, expected_names, description)
 
     async def negotiate_tls_async(self, BaseAsyncProtocol protocol,
-                                  ConnectParamsImpl params, Address address,
+                                  ConnectParamsImpl params,
+                                  list expected_names,
                                   Description description):
         """
         Negotiate TLS on the socket asynchronously.
@@ -458,7 +461,8 @@ cdef class Transport:
         )
         if description.ssl_server_dn_match and not params.use_eztls:
             sock = self._transport.get_extra_info("ssl_object")
-            check_server_dn(sock, description.ssl_server_cert_dn, address.host)
+            check_server_dn(sock, description.ssl_server_cert_dn,
+                            expected_names)
         return orig_transport
 
     cdef int send_oob_break(self) except -1:

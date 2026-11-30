@@ -43,50 +43,45 @@ except Exception as e:
 DN_REGEX = '(?:^|,\s?)(?:(?P<name>[A-Z]+)=(?P<val>"(?:[^"]|"")+"|[^,]+))+'
 PEM_WALLET_FILE_NAME = "ewallet.pem"
 
-def _name_matches(name_to_check, cert_name):
+def _name_matches(expected_names, cert_name):
     """
-    Returns a boolean indicating if the name to check matches with the
-    certificate name. The certificate name may contain a wildcard (*)
-    character.
+    Returns whether an expected name matches the certificate name. The
+    certificate name may contain a wildcard (*) character.
     """
 
-    # check for a full match (case insensitive)
     cert_name = cert_name.lower()
-    name_to_check = name_to_check.lower()
-    if name_to_check == cert_name:
-        return True
-
-    # ensure that more than one label exists in both the name to check and the
-    # certificate name
-    check_pos = name_to_check.find(".")
     cert_pos = cert_name.find(".")
-    if check_pos <= 0 or cert_pos <= 0:
-        return False
+    for name in expected_names:
+        name = name.lower()
+        if name == cert_name:
+            return True
+        check_pos = name.find(".")
+        if check_pos <= 0 or cert_pos <= 0 or \
+                name[check_pos:] != cert_name[cert_pos:]:
+            continue
+        cert_label = cert_name[:cert_pos]
+        check_label = name[:check_pos]
+        if cert_label == "*":
+            return True
+        elif cert_label.startswith("*"):
+            if check_label.endswith(cert_label[1:]):
+                return True
+        elif cert_label.endswith("*"):
+            if check_label.startswith(cert_label[:-1]):
+                return True
+        else:
+            wildcard_pos = cert_name.find("*")
+            if wildcard_pos >= 0 and \
+                    check_label.startswith(cert_label[:wildcard_pos]) and \
+                    check_label.endswith(cert_label[wildcard_pos + 1:]):
+                return True
+    return False
 
-    # ensure that the right hand labels all match
-    if name_to_check[check_pos:] != cert_name[cert_pos:]:
-        return False
 
-    # match wildcards, if applicable
-    cert_label = cert_name[:cert_pos]
-    check_label = name_to_check[:check_pos]
-    if cert_label == "*":
-        return True
-    elif cert_label.startswith("*"):
-        return check_label.endswith(cert_label[1:])
-    elif cert_label.endswith("*"):
-        return check_label.startswith(cert_label[:-1])
-    wildcard_pos = cert_name.find("*")
-    if wildcard_pos < 0:
-        return False
-    return check_label.startswith(cert_label[:wildcard_pos]) \
-            and check_label.endswith(cert_label[wildcard_pos + 1:])
-
-
-def check_server_dn(sock, expected_dn, expected_name):
+def check_server_dn(sock, expected_dn, expected_names):
     """
-    Validates the server distinguished name (if one is specified) or the
-    simple name (if a distinguished name is not present).
+    Validates the server distinguished name, if specified, or matches the
+    expected host names in order.
     """
     cert_data = sock.getpeercert(binary_form=True)
     cert = x509.load_der_x509_certificate(cert_data)
@@ -102,18 +97,18 @@ def check_server_dn(sock, expected_dn, expected_name):
             ext = cert.extensions.get_extension_for_oid(
                 x509.oid.ExtensionOID.SUBJECT_ALTERNATIVE_NAME
             )
-            for name in ext.value.get_values_for_type(x509.DNSName):
-                if _name_matches(expected_name, name):
+            for cert_name in ext.value.get_values_for_type(x509.DNSName):
+                if _name_matches(expected_names, cert_name):
                     return
         except x509.ExtensionNotFound:
             pass
         for name in cert.subject.get_attributes_for_oid(
             x509.oid.NameOID.COMMON_NAME
         ):
-            if _name_matches(expected_name, name.value):
+            if _name_matches(expected_names, name.value):
                 return
         errors._raise_err(errors.ERR_INVALID_SERVER_NAME,
-                          expected_name=expected_name)
+                          expected_name=expected_names[0])
 
 
 def decrypt_cbc(key, encrypted_text):

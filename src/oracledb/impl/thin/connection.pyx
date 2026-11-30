@@ -252,6 +252,7 @@ cdef class ThinConnImpl(BaseConnImpl):
         tcp_connect_sub_op.connect_string = connect_string
         tcp_connect_sub_op.description = description
         tcp_connect_sub_op.address = db_address
+        tcp_connect_sub_op.expected_names = [address.host]
         yield tcp_connect_sub_op
 
         # send connect message and process response; this may request the
@@ -292,6 +293,9 @@ cdef class ThinConnImpl(BaseConnImpl):
                 tcp_connect_sub_op.host = temp_address.host
                 tcp_connect_sub_op.port = temp_address.port
                 tcp_connect_sub_op.address = db_address
+                tcp_connect_sub_op.expected_names = [db_address.host]
+                if address is not db_address:
+                    tcp_connect_sub_op.expected_names.append(address.host)
                 tcp_connect_sub_op.connect_string = redirect_data[pos + 1:]
                 yield tcp_connect_sub_op
                 connect_message = None
@@ -310,7 +314,8 @@ cdef class ThinConnImpl(BaseConnImpl):
                             NegotiateTlsSubOp.__new__(NegotiateTlsSubOp)
                     negotiate_tls_sub_op.params = self.connect_params
                     negotiate_tls_sub_op.description = description
-                    negotiate_tls_sub_op.address = address
+                    negotiate_tls_sub_op.expected_names = \
+                            tcp_connect_sub_op.expected_names
                     negotiate_tls_sub_op.conn_impl = self
                     negotiate_tls_sub_op.orig_transport = \
                             tcp_connect_sub_op.orig_transport
@@ -1370,6 +1375,7 @@ cdef class TcpConnectSubOp(SubOperation):
         Description description
         object orig_transport
         Address address
+        list expected_names
         str connect_string
         str host
         uint32_t port
@@ -1383,6 +1389,7 @@ cdef class TcpConnectSubOp(SubOperation):
             self.conn_impl.connect_params,
             self.description,
             self.address,
+            self.expected_names,
             self.host,
             self.port,
             self.connect_string,
@@ -1397,6 +1404,7 @@ cdef class TcpConnectSubOp(SubOperation):
             self.conn_impl.connect_params,
             self.description,
             self.address,
+            self.expected_names,
             self.host,
             self.port,
         )
@@ -1408,7 +1416,7 @@ cdef class NegotiateTlsSubOp(SubOperation):
         ThinConnImpl conn_impl
         ConnectParamsImpl params
         Description description
-        Address address
+        list expected_names
         object orig_transport
 
     def process(self):
@@ -1416,7 +1424,7 @@ cdef class NegotiateTlsSubOp(SubOperation):
         Runs the callback synchronously.
         """
         self.conn_impl._protocol._transport.renegotiate_tls(
-            self.params, self.address, self.description
+            self.params, self.expected_names, self.description
         )
 
     async def process_async(self):
@@ -1427,6 +1435,6 @@ cdef class NegotiateTlsSubOp(SubOperation):
         await self.conn_impl._protocol._transport.negotiate_tls_async(
             self.conn_impl._protocol,
             self.params,
-            self.address,
+            self.expected_names,
             self.description,
         )
