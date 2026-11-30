@@ -933,7 +933,11 @@ Database authentication methods which are listed below:
 - :ref:`proxyauth`
 - :ref:`extauth`
 - :ref:`tokenauth`
-- :ref:`instanceprincipalauth`
+- OCI Authentication Methods such as :ref:`API Key Authentication <apikeyauth>`,
+  :ref:`Instance Principal Authentication <instanceprincipalauth>`,
+  :ref:`Resource Principal Authentication <resourceprincipalauth>`,
+  :ref:`Security Token Authentication <securitytokenauth>`, and
+  :ref:`Delegation Token Authentication <delegationtokenauth>`
 
 The Oracle Client libraries used by python-oracledb Thick mode may support
 additional authentication methods that are configured independently of the

@@ -911,17 +911,17 @@ the following table.
     * - ``auth_type``
       - The authentication type. The value should be the string "ConfigFileAuthentication", "DelegationToken", "InstancePrincipal", "ResourcePrincipal", "SecurityToken", "SecurityTokenSimple" or "SimpleAuthentication".
 
-        With Configuration File Authentication, the location of a configuration file containing the necessary information must be provided. By default, this file is located at */home/username/.oci/config*, unless a custom location is specified during OCI IAM setup.
+        With Configuration File Authentication, the location of a configuration file containing the necessary information must be provided. By default, this file is located at */home/username/.oci/config*, unless a custom location is specified during OCI IAM setup. See :ref:`apikeyauth`.
 
-        With Delegation Token authentication, an application running in OCI Cloud Shell or OCI Data Flow uses a delegation token to act on behalf of the IAM user represented by the token and request an access token for Oracle Database. This authentication method requires a delegation token file. Specify the file path by setting the OCI_DELEGATION_TOKEN_FILE environment variable or by passing it using the ``delegation_token_file`` key in ``extra_auth_params``. See `Oracle AI Database Net Services Reference <https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-442189CA-D703-4361-936D-22DCE83A6D2C>`__ for more information.
+        With Delegation Token authentication, an application running in OCI Cloud Shell or OCI Data Flow uses a delegation token to act on behalf of the IAM user represented by the token and request an access token for Oracle Database. This authentication method requires a delegation token file. Specify the file path by setting the OCI_DELEGATION_TOKEN_FILE environment variable or by passing it using the ``delegation_token_file`` key in ``extra_auth_params``. See `Oracle AI Database Net Services Reference <https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-442189CA-D703-4361-936D-22DCE83A6D2C>`__ for more information. See :ref:`delegationtokenauth`.
 
         With Instance Principal Authentication, OCI compute instances can be authorized to access services on Oracle Cloud such as Oracle Autonomous Database. Python-oracledb applications running on such a compute instance are automatically authenticated, eliminating the need to provide database user credentials. This authentication method will only work on compute instances where internal network endpoints are reachable. See :ref:`instanceprincipalauth`.
 
-        With Resource Principal Authentication, a resource principal can be used to access services on Oracle Cloud such as Oracle AI Autonomous Database. A resource principal consists of a temporary session token and secure credentials. Using a resource principal to access services, the token stored with the credentials on Autonomous AI Database is only valid for the resources to which the dynamic group has been granted access.
+        With Resource Principal Authentication, a resource principal can be used to access services on Oracle Cloud such as Oracle AI Autonomous Database. A resource principal consists of a temporary session token and secure credentials. Using a resource principal to access services, the token stored with the credentials on Autonomous AI Database is only valid for the resources to which the dynamic group has been granted access. See :ref:`resourceprincipalauth`.
 
-        With Security Token authentication or Session Token-based authentication, the authentication happens using *security_token_file* parameter present in the configuration file. By default, this file is located at */home/username/.oci/config*, unless a custom location is specified during OCI IAM setup. You also need to specify the *profile* which contains the *security_token_file* parameter.
+        With Security Token authentication or Session Token-based authentication, the authentication happens using *security_token_file* parameter present in the configuration file. By default, this file is located at */home/username/.oci/config*, unless a custom location is specified during OCI IAM setup. You also need to specify the *profile* which contains the *security_token_file* parameter. See :ref:`securitytokenauth`.
 
-        With Security Token Simple authentication or Session Token-based Simple authentication, the authentication happens using *security_token_file* parameter. The individual configuration parameters can be provided at runtime.
+        With Security Token Simple authentication or Session Token-based Simple authentication, the authentication happens using *security_token_file* parameter. The individual configuration parameters can be provided at runtime. See :ref:`securitytokenauth`.
 
         With Simple Authentication, the individual configuration parameters can be provided at runtime.
 
@@ -1822,10 +1822,139 @@ set the ``scopes`` key. For example:
 For information on the authentication configuration keys defined in
 ``extra_auth_params``, see :ref:`_azure_configuration_parameters`.
 
+.. _ociauthmethods:
+
+OCI Authentication Options
+==========================
+
+Oracle Cloud Infrastructure (OCI) authentication methods let applications
+access Oracle Cloud services using several identity mechanisms. Depending on
+the method, an application may use credentials from an OCI configuration file,
+the identity of an OCI resource, or a delegation token provided by its
+environment. The method you choose depends on where the application runs and
+which OCI identity it should use.
+
+Python-oracledb provides the :ref:`oci_tokens <ocicloudnativeauthplugin>`
+plugin for these authentication methods. The plugin uses the selected OCI
+authentication method to obtain an OCI IAM database token. The following
+authentication methods are detailed in this section:
+
+- :ref:`API Key Authentication <apikeyauth>`
+- :ref:`Instance Principal Authentication <instanceprincipalauth>`
+- :ref:`Resource Principal Authentication <resourceprincipalauth>`
+- :ref:`Security Token Authentication <securitytokenauth>`
+- :ref:`Delegation Token Authentication <delegationtokenauth>`
+
+For guidance on choosing an OCI SDK authentication method, see *Summary of
+Authentication Methods* in the blog post `OCI SDK Authentication Methods
+Supported in Python-oracledb <https://medium.com/oracledevs/oci-sdk-
+authentication-methods-supported-in-python-oracledb-6b614a8f4223>`__.
+
+.. _apikeyauth:
+
+API Key Authentication
+----------------------
+
+With OCI API Key Authentication, an application uses an API signing key
+associated with an OCI IAM user to request an OCI IAM database token.
+Python-oracledb can use the OCI configuration file containing the user's
+credentials to connect to Oracle Autonomous Database without a database
+password.
+
+The following steps show how to configure API key authentication and connect
+using python-oracledb's :ref:`oci_tokens <ocicloudnativeauthplugin>` plugin.
+The plugin is pre-installed with the ``oracledb`` module.
+
+**Step 1: Create an IAM group and add your user**
+
+Create an OCI IAM group for users who need to connect to the database, then add
+the IAM user whose API key the application will use to the group. For more
+information, see `Managing Groups <https://docs.oracle.com/en-us/iaas/Content/
+Identity/Tasks/managinggroups.htm>`__ and `Managing Users <https://docs.oracle.
+com/en-us/iaas/Content/Identity/Tasks/managingusers.htm>`__.
+
+**Step 2: Create an IAM Policy**
+
+An IAM Policy is used to grant an IAM group permission to access the required
+OCI services such as Oracle Autonomous Database. Create an IAM policy that
+allows the group to use the Autonomous Database family, for example:
+
+.. code-block:: text
+
+    Allow group <group-name> to use autonomous-database-family in tenancy
+
+Replace ``<group-name>`` with the IAM group name. Adjust the policy scope to
+match the compartment containing the database. For more information, see
+`Managing Policies <https://docs.oracle.com/en-us/iaas/Content/Identity/Tasks/
+managingpolicies.htm>`__.
+
+**Step 3: Map the IAM Group to an Oracle Database User**
+
+You must map the IAM group to a database user or role, and grant the required
+permissions for the IAM group. For more information, see `Add IAM Users on
+Autonomous AI Database <https://docs.oracle.com/en-us/iaas/autonomous-database-
+serverless/doc/iam-create-users.html>`__ and `Add IAM Roles on Autonomous AI
+Database <https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc
+/iam-create-roles.html>`__.
+
+Also, make sure that external authentication is enabled on Oracle ADB and
+Oracle Database parameter ``IDENTITY_PROVIDER_TYPE`` is set to *OCI_IAM*.
+For the steps, see `Enable IAM Authentication on ADB <https://docs.oracle.com/
+en/cloud/paas/autonomous-database/serverless/adbsb/enable-iam-authentication
+.html>`__.
+
+**Step 4: Create and register an API signing key**
+
+Create an API signing key pair, then add the public key to the OCI IAM user
+that the application will use. Keep the private key available to the
+application. For more information, see `Required Keys and OCIDs <https://docs.
+oracle.com/en-us/iaas/Content/API/Concepts/apisigningkey.htm>`__.
+
+**Step 5: Configure the OCI CLI and create an API signing key**
+
+Run ``oci setup config`` and follow the prompts to create an OCI configuration
+file and, if needed, an API signing key pair. The configuration file contains
+the user OCID, tenancy OCID, region, key fingerprint, and private key path.
+
+If you generated a new key pair, upload the public key to the IAM user in the
+OCI Console. Keep the private key secure and available to the application.
+For more information, see `Required Keys and OCIDs <https://docs.oracle.com/
+en-us/iaas/Content/API/Concepts/apisigningkey.htm>`__ and `SDK and CLI
+Configuration File <https://docs.oracle.com/en-us/iaas/Content/API/Concepts/
+sdkconfig.htm>`__.
+
+**Step 6: Connect using the OCI configuration profile**
+
+The example uses ``ConfigFileAuthentication`` to load the API key credentials
+from the OCI configuration profile. Set ``profile`` to the profile containing
+the user's API key configuration. For information about the
+``extra_auth_params`` keys, see :ref:`OCI Cloud Native Authentication
+Configuration Keys <_oci_configuration_parameters>`.
+
+.. code-block:: python
+
+    import oracledb
+    import oracledb.plugins.oci_tokens
+
+    token_based_auth = {
+        "auth_type": "ConfigFileAuthentication",
+        "profile": "DEFAULT",
+    }
+
+    connection = oracledb.connect(
+        dsn=mydb_high,
+        extra_auth_params=token_based_auth,
+    )
+
+For a detailed explanation on configuring OCI API key authentication, see the
+blog post `Cloud Native Authentication in Python-oracledb Using OCI IAM Tokens
+<https://medium.com/oracledevs/cloud-native-authentication-in-python-oracledb-
+using-oci-iam-tokens-96d73db59fe1>`__.
+
 .. _instanceprincipalauth:
 
 Instance Principal Authentication
-=================================
+---------------------------------
 
 With Instance Principal Authentication, Oracle Cloud Infrastructure (OCI)
 compute instances can be authorized to access services on Oracle Cloud such as
@@ -1909,11 +2038,11 @@ en/cloud/paas/autonomous-database/serverless/adbsb/enable-iam-authentication
 
 **Step 6: Deploy your application on the Compute Instance**
 
-To use Instance Principal authentication, set ``extra_auth_params`` when
-creating a standalone connection or a connection pool. The defined IAM policy
-must allow access according to the specified scope. For information on the
-keys of the ``extra_auth_params`` parameter, see
-:ref:`_oci_configuration_parameters`.
+To use Instance Principal authentication, set the ``auth_type`` key in
+``extra_auth_params`` to *InstancePrincipal* when creating a standalone
+connection or a connection pool. The defined IAM policy must allow access
+according to the specified scope. For information on the keys of the
+``extra_auth_params`` parameter, see :ref:`_oci_configuration_parameters`.
 
 An example of connecting using Instance Principal:
 
@@ -1924,6 +2053,305 @@ An example of connecting using Instance Principal:
 
     token_based_auth = {
       "auth_type": "InstancePrincipal"
+    }
+
+    connection = oracledb.connect(
+        dsn=mydb_low,
+        extra_auth_params=token_based_auth
+    )
+
+For a detailed explanation on using Instance Principal Authentication with
+python-oracledb, see the blog post `Connect to Oracle ADB using Instance
+Principals <https://medium.com/oracledevs/no-more-credentials-connect-to-
+oracle-autonomous-database-using-instance-principals-in-e213e1f40c44>`__.
+
+.. _resourceprincipalauth:
+
+Resource Principal Authentication
+---------------------------------
+
+With Resource Principal Authentication, an OCI resource, such as a Data Science
+notebook session, uses its resource principal credentials to obtain an OCI IAM
+database token. Python-oracledb uses this token to connect to Oracle AI
+Autonomous Database. OCI IAM policies granted to the resource's dynamic group
+authorize access, and the database must map that group to a global database
+user or role.
+
+The example below demonstrates how to connect to Oracle Autonomous AI Database
+from an OCI Data Science Notebook with Resource Principal authentication and by
+using python-oracledb's :ref:`oci_tokens <ocicloudnativeauthplugin>` plugin.
+
+**Step 1: Create a Dynamic Group**
+
+A Dynamic Group is used to define rules to group the resources that require
+access.
+
+To create a dynamic group using the Oracle Cloud console, see the steps in the
+`Creating a Dynamic Group <https://docs.oracle.com/en-us/iaas/Content/
+Identity/Tasks/managingdynamicgroups.htm#>`__ section of the Oracle Cloud
+Infrastructure documentation.
+
+**Step 2: Create an IAM Policy**
+
+An IAM Policy is used to grant the Notebook session permission to access the
+required Oracle Autonomous AI Database compartment. For example, the following
+policy permits the dynamic group to use only the specified Autonomous AI
+Database:
+
+.. code-block:: text
+
+    Allow dynamic-group id <dynamicgroup_ocid> to manage autonomous-database-family in tenancy
+
+Replace the placeholders with the dynamic group OCID.
+
+For more information, see `Create an IAM Policy <https://docs.oracle.com/
+en-us/iaas/application-integration/doc/creating-iam-policy.html>`__ and
+`Use Resource Principal to Access Oracle Cloud Infrastructure Resources
+<https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/
+resource-principal.html#GUID-3CF59CED-F7DF-46AF-B3CF-E703ED0BB3EE>`__.
+
+**Step 3: Map the Resource Principal to a Database User**
+
+Create a global database user mapped to the dynamic group. Include the IAM
+identity-domain name when specifying the dynamic group. For more
+information, see `Accessing the Database Using a Resource Principal
+<https://docs.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-1B648FB0-BE86-
+4BCE-91D0-239D287C638B>`__.
+
+Also, ensure that external authentication is enabled on Oracle Autonomous AI
+Database and the Oracle Database parameter ``IDENTITY_PROVIDER_TYPE`` is set
+to *OCI_IAM*. For the steps, see `Enable IAM Authentication on Autonomous AI
+Database <https://docs.oracle.com/en/cloud/paas/autonomous-database/serverless
+/adbsb/enable-iam-authentication.html>`__.
+
+**Step 4: Connect from the Data Science Notebook**
+
+To use Resource Principal Authentication, set the ``auth_type`` key in the
+``extra_auth_params`` parameter to *ResourcePrincipal* when creating a standalone
+connection or connection pool. For information on the keys of
+``extra_auth_params``, see :ref:`OCI Cloud Native Authentication Configuration
+Keys <_oci_configuration_parameters>`.
+
+The example below connects to Oracle Autonomous AI Database from an OCI Data
+Science notebook session using Resource Principal Authentication:
+
+.. code-block:: python
+
+    import oracledb
+    import oracledb.plugins.oci_tokens
+
+    token_based_auth = {
+        "auth_type": "ResourcePrincipal"
+    }
+
+    connection = oracledb.connect(
+        dsn=mydb_high,
+        extra_auth_params=token_based_auth
+    )
+
+For a detailed explanation on using Resource Principal Authentication with
+python-oracledb, see the blog post `Connect to Oracle ADB using Resource
+Principals <https://medium.com/oracledevs/no-more-credentials-connect-to-oracle
+-autonomous-database-using-resource-principals-in-56f9735a0169>`__.
+
+.. _securitytokenauth:
+
+Security Token Authentication
+-----------------------------
+
+With Security Token Authentication, an application uses temporary credentials
+created when a user authenticates with the `OCI CLI <https://docs.oracle.com/
+en-us/iaas/Content/API/Concepts/cliconcepts.htm>`__. The CLI stores the token
+in a file and records its path in the OCI configuration profile as
+``security_token_file``. Python-oracledb supports two ways to use these
+credentials:
+
+- With Security Token authentication, python-oracledb reads the session token
+  and associated OCI settings from a profile in the OCI configuration file.
+
+- With Security Token Simple authentication, the application passes the token
+  file path and required OCI settings directly through ``extra_auth_params``
+  instead of loading a profile.
+
+These authentication methods use the session token to request an access token
+and connect to Oracle Autonomous Database without a database password. For
+information about creating and managing them, see `Token-based Authentication
+for the CLI <https://docs.oracle.com/en-us/iaas/Content/API/SDKDocs/
+clitoken.htm>`__.
+
+The following steps show how to create an OCI CLI session and connect using
+python-oracledb's :ref:`oci_tokens <ocicloudnativeauthplugin>` plugin. The
+plugin is pre-installed with the ``oracledb`` module.
+
+**Step 1: Create an OCI CLI session**
+
+To use session token-based authentication for the CLI on a computer with a web
+browser, run ``oci session authenticate`` in the terminal. Follow the prompts
+to select a region and sign in. The OCI CLI creates a session profile in your
+configuration file. For detailed steps, see `Creating a CLI Session with a
+Browser <https://docs.oracle.com/en-us/iaas/Content/API/SDKDocs/clitoken.htm#
+Starting>`__.
+
+If the computer does not have a browser, first configure the OCI CLI with
+``oci setup config``. Then run ``oci session authenticate --no-browser`` to
+create a session token without a browser. Follow the prompts to select a region
+and profile name. The OCI CLI creates a session profile in the OCI
+configuration file, usually ``~/.oci/config``. The profile includes a
+``security_token_file`` entry pointing to the token file. Use the profile name
+when configuring python-oracledb. For more information, see `Creating a CLI
+Session without a Browser <https://docs.oracle.com/en-us/iaas/Content/API/
+SDKDocs/clitoken.htm#clitoken_topic-Starting_a_Tokenbased_CLI_Session_No_
+Browser>`__.
+
+**Step 2: Connect using the session token**
+
+For Session Token Authentication, set ``auth_type`` to *SecurityToken* and
+set the profile name created when you authenticated with the OCI CLI in the
+``profile`` key. For information on the keys of the ``extra_auth_params``
+parameter, see :ref:`_oci_configuration_parameters`. For example:
+
+.. code-block:: python
+
+    import oracledb
+    import oracledb.plugins.oci_tokens
+
+    token_based_auth = {
+        "auth_type": "SecurityToken",
+        "profile": "session_profile",
+    }
+
+    connection = oracledb.connect(
+        dsn=mydb_high,
+        extra_auth_params=token_based_auth,
+    )
+
+This example assumes that the profile is in the default OCI configuration file,
+``~/.oci/config``. To use a different configuration file, set the
+``config_file`` key in ``extra_auth_params``.
+
+**Security Token Simple authentication**
+
+For Security Token Simple authentication, set ``auth_type`` to
+*SecurityTokenSimple* and pass the session profile values directly in
+``extra_auth_params``. For information on the keys of the ``extra_auth_params``
+parameter, see :ref:`_oci_configuration_parameters`. For example:
+
+.. code-block:: python
+
+    import oracledb
+    import oracledb.plugins.oci_tokens
+
+    token_based_auth = {
+        "auth_type": "SecurityTokenSimple",
+        "key_file": "<path-to-private-key>",
+        "fingerprint": "<fingerprint>",
+        "tenancy": "<tenancy_ocid>",
+        "region": "<region>",
+        "security_token_file": "<path-to-session-token>"
+    }
+
+    connection = oracledb.connect(
+        dsn=mydb_high,
+        extra_auth_params=token_based_auth,
+    )
+
+Use the values from the session profile created by the OCI CLI. The
+``security_token_file`` contains the path to the session token file.
+
+The above example assumes the profile is in the default OCI configuration file
+location, *~/.oci/config*. If you use a different configuration file location,
+provide its path using the ``config_file`` key in ``extra_auth_params``
+parameter.
+
+For a detailed explanation on using OCI Session Token Authentication with
+python-oracledb, see the blog post `Using Session Token Authentication with
+python-oracledb <https://medium.com/oracledevs/using-oci-session-token-
+authentication-with-python-oracledb-ba863ef09bd4>`__.
+
+.. _delegationtokenauth:
+
+Delegation Token Authentication
+-------------------------------
+
+With Delegation Token Authentication, applications running in `OCI Cloud Shell
+<https://docs.oracle.com/en-us/iaas/Content/API/Concepts/
+cloudshellintro.htm>`__ or `OCI Data Flow <https://docs.oracle.com/en-us/iaas/
+Content/data-flow/using/dfs_service_overview.htm>`__ can use the OCI IAM
+identity represented by a delegation token to access Oracle Cloud services such
+as Oracle Autonomous Database. The delegation token is provided by the OCI
+environment and is used to request an access token for the database. You do not
+need to configure a database password or an OCI API key for your application.
+
+The steps below show how to connect from OCI Cloud Shell. The Cloud Shell
+environment provides a delegation token, which python-oracledb uses with its
+:ref:`oci_tokens <ocicloudnativeauthplugin>` plugin to request an access token
+for Oracle Database. The plugin is pre-installed with the ``oracledb`` module.
+In Cloud Shell, the delegation token file is located at
+*/etc/oci/delegation_token* by default.
+
+**Step 1: Create an IAM group and add your user**
+
+An OCI IAM group is a collection of IAM users.
+
+In the OCI Console, create an IAM group for users who need database access. Add
+the IAM user who will sign in to Cloud Shell to this group.
+
+For the steps, see `Managing Groups <https://docs.oracle.com/en-us/iaas/Content/
+Identity/Tasks/managinggroups.htm#>`__ in the Oracle Cloud Infrastructure
+documentation.
+
+**Step 2: Create an IAM Policy**
+
+An IAM Policy is used to grant a group permission to access the required OCI
+services such as Oracle Autonomous Database. For example, to allow the group
+to use the Autonomous Database family:
+
+.. code-block:: text
+
+    Allow group <group-name> to use autonomous-database-family in tenancy
+
+Replace ``<group-name>`` with the IAM group name.
+
+For more information, see `Managing Policies <https://docs.oracle.com/en-us/
+iaas/Content/Identity/Tasks/managingpolicies.htm>`__.
+
+**Step 3: Map the IAM Group to an Oracle Database User and Role**
+
+Map the IAM group to a database user and role. Grant the role the privileges
+required by your application.
+
+For more information, see `Add IAM Users on Autonomous AI Database
+<https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/iam-
+create-users.html>`__ and `Add IAM Roles on Autonomous AI Database
+<https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/iam-
+create-roles.html>`__ on the Oracle Cloud Infrastructure documentation.
+
+Also, make sure OCI IAM external authentication is enabled on Oracle Autonomous
+Database and the database parameter ``IDENTITY_PROVIDER_TYPE`` is set to
+*OCI_IAM*. For the steps, see `Enable IAM Authentication on Autonomous AI
+Database <https://docs.oracle.com/en/cloud/paas/autonomous-database/serverless/
+adbsb/enable-iam-authentication.html>`__.
+
+**Step 4: Connect from OCI Cloud Shell**
+
+To use Delegation Token Authentication, set the ``auth_type`` key in
+``extra_auth_params`` to *DelegationToken* when creating a standalone
+connection or a connection pool. In OCI Cloud Shell, the delegation token file
+is located at "/etc/oci/delegation_token". You can use the
+``delegation_token_file`` key of the ``extra_auth_params`` parameter to specify
+a different token file path or you can set the OCI_DELEGATION_TOKEN_FILE
+environment variable. For information on the keys of the ``extra_auth_params``
+parameter, see :ref:`OCI Cloud Native Authentication Configuration Keys <_oci_configuration_parameters>`.
+
+An example of connecting using Delegation Token Authentication:
+
+.. code-block:: python
+
+    import oracledb
+    import oracledb.plugins.oci_tokens
+
+    token_based_auth = {
+        "auth_type": "DelegationToken"
     }
 
     connection = oracledb.connect(
