@@ -291,7 +291,7 @@ cdef class Capabilities:
             TNS_CHARSET_ID_ZHT32TRIS,
         ):
             self.expansion_ratio = 4
-        if self.charset_id in (
+        elif self.charset_id in (
             TNS_CHARSET_ID_JA16EUC,
             TNS_CHARSET_ID_JA16DBCS,
             TNS_CHARSET_ID_JA16EBCDIC930,
