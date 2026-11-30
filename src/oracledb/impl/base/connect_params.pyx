@@ -435,7 +435,8 @@ cdef class ConnectParamsImpl:
                 plugin_name = "oci_tokens"
             elif token_auth == "oci_token":
                 config["auth_type"] = "TokenFile"
-                config["token_location"] = description.token_location
+                if description.token_location is not None:
+                    config["token_location"] = description.token_location
                 plugin_name = "oci_tokens"
             elif token_auth == "oauth":
                 config["auth_type"] = "AzureFile"
