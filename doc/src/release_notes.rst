@@ -25,6 +25,10 @@ Thin Mode Changes
 #)  Fixed bug that caused ORA-00600 [kopp2ucoll233] and a closed connection
     when binding a nested table of objects containing a null element
     (`issue 640 <https://github.com/oracle/python-oracledb/issues/640>`__).
+#)  Fixed bug that prevented :meth:`Connection.gettype()` and
+    :meth:`AsyncConnection.gettype()` from describing object types with large
+    type descriptors
+    (`issue 641 <https://github.com/oracle/python-oracledb/issues/641>`__).
 
 Thick Mode Changes
 ++++++++++++++++++

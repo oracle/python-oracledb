@@ -1042,3 +1042,34 @@ def test_data_types_1950(conn, cursor, test_env, db_object_manager, expected):
     )
     result = test_env.get_db_object_as_plain_object(result_var.getvalue())
     assert result == expected
+
+
+def test_data_types_1951(conn, db_object_manager):
+    "1951 - test very large object types intermixed with small object types"
+    prefix = "UDT_TEST_1951"
+    inner_type_name = f"{prefix}_INNER"
+    scalar_type = "varchar2(10 byte)"
+    tail_attr_name = "TAIL_VALUE"
+    tail_attr_max_size = 17
+    tail_attr_def = f"{tail_attr_name} varchar2({tail_attr_max_size} byte)"
+    attrs = ", ".join(f"a{i} {scalar_type}" for i in range(100))
+    db_object_manager.create_type(inner_type_name, f"object ({attrs})")
+
+    types = [
+        (f"{prefix}_LARGE_A", 50, inner_type_name),
+        (f"{prefix}_SHORT_A", 2, scalar_type),
+        (f"{prefix}_LARGE_B", 50, inner_type_name),
+        (f"{prefix}_SHORT_B", 2, scalar_type),
+    ]
+    for name, attr_count, attr_type in types:
+        attrs = ",".join(f"a{i} {attr_type}" for i in range(attr_count))
+        db_object_manager.create_type(
+            name, f"object ({attrs}, {tail_attr_def})"
+        )
+        typ = conn.gettype(name)
+        assert typ.name == name
+        assert len(typ.attributes) == attr_count + 1
+        last = typ.attributes[-1]
+        assert last.name == tail_attr_name
+        assert last.type is oracledb.DB_TYPE_VARCHAR
+        assert last.max_size == tail_attr_max_size

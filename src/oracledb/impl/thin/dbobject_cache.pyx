@@ -211,22 +211,26 @@ cdef class ThinDbObjectTypeCache:
         cursor.prepare(DBO_CACHE_SQL_GET_COLUMNS)
         self.columns_cursor = cursor
 
-    cdef int _init_meta_cursor(self, object conn) except -1:
+    cdef object _init_meta_cursor(self, object conn):
         """
         Initializes the cursor that fetches the type metadata.
         """
         cursor = conn.cursor()
-        self.return_value_var = cursor.var(DB_TYPE_BINARY_INTEGER)
-        self.tds_var = cursor.var(bytes)
-        self.full_name_var = cursor.var(str)
-        self.schema_var = cursor.var(str)
-        self.package_name_var = cursor.var(str)
-        self.name_var = cursor.var(str)
-        self.oid_var = cursor.var(bytes)
-        self.version_var = cursor.var(DB_TYPE_BINARY_INTEGER)
-        self.attrs_ref_cursor_var = cursor.var(DB_TYPE_CURSOR)
+        if self.meta_cursor is not None:
+            tds_var = cursor.var(DB_TYPE_BLOB)
+        else:
+            tds_var = self.tds_var = cursor.var(bytes, size=32767)
+            self.return_value_var = cursor.var(DB_TYPE_BINARY_INTEGER)
+            self.full_name_var = cursor.var(str)
+            self.schema_var = cursor.var(str)
+            self.package_name_var = cursor.var(str)
+            self.name_var = cursor.var(str)
+            self.oid_var = cursor.var(bytes)
+            self.version_var = cursor.var(DB_TYPE_BINARY_INTEGER)
+            self.attrs_ref_cursor_var = cursor.var(DB_TYPE_CURSOR)
+            self.meta_cursor = cursor
         cursor.setinputsizes(ret_val=self.return_value_var,
-                             tds=self.tds_var,
+                             tds=tds_var,
                              full_name=self.full_name_var,
                              oid=self.oid_var,
                              schema=self.schema_var,
@@ -235,7 +239,7 @@ cdef class ThinDbObjectTypeCache:
                              version=self.version_var,
                              attrs_rc=self.attrs_ref_cursor_var)
         cursor.prepare(DBO_CACHE_SQL_GET_METADATA_FOR_NAME)
-        self.meta_cursor = cursor
+        return cursor
 
     cdef object _parse_tds(self, ThinDbObjectTypeImpl typ_impl, bytes tds):
         """
@@ -490,8 +494,13 @@ cdef class ThinDbObjectTypeCache:
         """
         if self.meta_cursor is None:
             self._init_meta_cursor(conn)
+        tds_var = self.tds_var
         self.full_name_var.setvalue(0, name)
         yield from self.meta_cursor._execute(None)
+        if self.return_value_var.getvalue() == TNS_ERR_BUFFER_TOO_SMALL:
+            cursor = self._init_meta_cursor(conn)
+            tds_var = cursor.bindvars["tds"]
+            yield from cursor._execute(None)
         if self.return_value_var.getvalue() != 0:
             errors._raise_err(errors.ERR_INVALID_OBJECT_TYPE_NAME, name=name)
         if name.endswith("%ROWTYPE"):
@@ -499,12 +508,17 @@ cdef class ThinDbObjectTypeCache:
             if self.columns_cursor is None:
                 self._init_columns_cursor(conn)
             yield from self.columns_cursor._execute(None)
-            return (yield from self.columns_cursor._fetchall())
+            attrs = yield from self.columns_cursor._fetchall()
+            tds = None
         else:
             attrs_rc = self.attrs_ref_cursor_var.getvalue()
-            return (yield from attrs_rc._fetchall())
+            attrs = yield from attrs_rc._fetchall()
+            tds = tds_var.getvalue()
+            if not isinstance(tds, bytes):
+                tds = yield from tds._read()
+        return (attrs, tds)
 
-    def _populate_type_info(self, str name, object attrs,
+    def _populate_type_info(self, object conn, str name,
                             ThinDbObjectTypeImpl typ_impl):
         """
         Populate the type information given the name of the type.
@@ -513,6 +527,9 @@ cdef class ThinDbObjectTypeCache:
             ssize_t start_pos, end_pos, name_length
             ThinDbObjectAttrImpl attr_impl
             str data_type
+            list attrs
+            bytes tds
+        (attrs, tds) = yield from self._lookup_type(conn, name, typ_impl)
         typ_impl.version = self.version_var.getvalue()
         if typ_impl.oid is None:
             typ_impl.oid = self.oid_var.getvalue()
@@ -550,7 +567,7 @@ cdef class ThinDbObjectTypeCache:
                 self._create_attr(typ_impl, attr_name, attr_type_name,
                                   attr_type_owner, attr_type_package,
                                   attr_type_oid)
-            self._parse_tds(typ_impl, self.tds_var.getvalue())
+            self._parse_tds(typ_impl, tds)
             if typ_impl.is_collection:
                 if typ_impl.element_metadata.dbtype is DB_TYPE_CLOB:
                     yield from self._get_element_type_clob(typ_impl)
@@ -602,8 +619,7 @@ cdef class ThinDbObjectTypeCache:
         if typ_impl is None:
             typ_impl = ThinDbObjectTypeImpl.__new__(ThinDbObjectTypeImpl)
             typ_impl._conn_impl = self.conn_impl
-            attrs = yield from self._lookup_type(conn, name, typ_impl)
-            yield from self._populate_type_info(name, attrs, typ_impl)
+            yield from self._populate_type_info(conn, name, typ_impl)
             self.types_by_oid[typ_impl.oid] = typ_impl
             self.types_by_name[name] = typ_impl
             yield from self.populate_partial_types(conn)
@@ -619,12 +635,10 @@ cdef class ThinDbObjectTypeCache:
         cdef:
             ThinDbObjectTypeImpl typ_impl
             str full_name
-            list attrs
         while self.partial_types:
             typ_impl = self.partial_types.pop()
             full_name = self._get_full_name(typ_impl)
-            attrs = yield from self._lookup_type(conn, full_name, typ_impl)
-            yield from self._populate_type_info(full_name, attrs, typ_impl)
+            yield from self._populate_type_info(conn, full_name, typ_impl)
 
 
 # global cache of database object types
