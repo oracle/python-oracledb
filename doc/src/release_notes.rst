@@ -35,6 +35,9 @@ Thin Mode Changes
     (`issue 641 <https://github.com/oracle/python-oracledb/issues/641>`__).
 #)  Fixed bug that prevented cached statements from being executed with a
     different database object type on subsequent executions.
+#)  Fixed a bug that could truncate packets after a short socket write in
+    synchronous Thin mode and cause DPY-4011
+    (`issue 643 <https://github.com/oracle/python-oracledb/issues/643>`__).
 
 Thick Mode Changes
 ++++++++++++++++++

@@ -550,7 +550,7 @@ cdef class Transport:
             if self._is_async:
                 self._transport.write(data)
             else:
-                self._transport.send(data)
+                self._transport.sendall(data)
         except OSError as e:
             self.disconnect()
             errors._raise_err(errors.ERR_CONNECTION_CLOSED, cause=e)
