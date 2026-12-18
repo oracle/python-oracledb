@@ -29,6 +29,8 @@ Thin Mode Changes
     :meth:`AsyncConnection.gettype()` from describing object types with large
     type descriptors
     (`issue 641 <https://github.com/oracle/python-oracledb/issues/641>`__).
+#)  Fixed bug that prevented cached statements from being executed with a
+    different database object type on subsequent executions.
 
 Thick Mode Changes
 ++++++++++++++++++

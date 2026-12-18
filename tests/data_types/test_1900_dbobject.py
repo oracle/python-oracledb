@@ -1073,3 +1073,22 @@ def test_data_types_1951(conn, db_object_manager):
         assert last.name == tail_attr_name
         assert last.type is oracledb.DB_TYPE_VARCHAR
         assert last.max_size == tail_attr_max_size
+
+
+def test_data_types_1952(conn, cursor, db_object_manager):
+    "1952 - changing db object type binds for cached statement"
+    type_name_a = "UDT_TEST_1952_A"
+    type_name_b = "UDT_TEST_1952_B"
+    db_object_manager.create_type(type_name_a, "object (attr_a number)")
+    db_object_manager.create_type(type_name_b, "object (attr_b number)")
+    obj_a = conn.gettype(type_name_a).newobject()
+    obj_a.ATTR_A = 5
+    obj_b = conn.gettype(type_name_b).newobject()
+    obj_b.ATTR_B = 15
+    sql = "select :1 from dual"
+    cursor.execute(sql, [obj_a])
+    (fetched_obj_a,) = cursor.fetchone()
+    assert fetched_obj_a.ATTR_A == obj_a.ATTR_A
+    cursor.execute(sql, [obj_b])
+    (fetched_obj_b,) = cursor.fetchone()
+    assert fetched_obj_b.ATTR_B == obj_b.ATTR_B

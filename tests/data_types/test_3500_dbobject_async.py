@@ -737,3 +737,30 @@ async def test_data_types_3521(async_conn, async_db_object_manager):
         assert last.name == tail_attr_name
         assert last.type is oracledb.DB_TYPE_VARCHAR
         assert last.max_size == tail_attr_max_size
+
+
+async def test_data_types_3522(
+    async_conn, async_cursor, async_db_object_manager
+):
+    "3522 - changing db object type binds for cached statement"
+    type_name_a = "UDT_TEST_3522_A"
+    type_name_b = "UDT_TEST_3522_B"
+    await async_db_object_manager.create_type_async(
+        type_name_a, "object (attr_a number)"
+    )
+    await async_db_object_manager.create_type_async(
+        type_name_b, "object (attr_b number)"
+    )
+    type_a = await async_conn.gettype(type_name_a)
+    obj_a = type_a.newobject()
+    obj_a.ATTR_A = 5
+    type_b = await async_conn.gettype(type_name_b)
+    obj_b = type_b.newobject()
+    obj_b.ATTR_B = 15
+    sql = "select :1 from dual"
+    await async_cursor.execute(sql, [obj_a])
+    (fetched_obj_a,) = await async_cursor.fetchone()
+    assert fetched_obj_a.ATTR_A == obj_a.ATTR_A
+    await async_cursor.execute(sql, [obj_b])
+    (fetched_obj_b,) = await async_cursor.fetchone()
+    assert fetched_obj_b.ATTR_B == obj_b.ATTR_B

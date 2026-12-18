@@ -36,6 +36,7 @@ cdef class BindInfo:
         uint32_t num_elements
         bint _is_return_bind
         uint8_t ora_type_num
+        ThinDbObjectTypeImpl objtype
         uint32_t buffer_size
         int16_t precision
         uint8_t bind_dir
@@ -413,7 +414,8 @@ cdef class Statement:
                 or metadata.scale != bind_info.scale \
                 or var_impl.is_array != bind_info.is_array \
                 or var_impl.num_elements != bind_info.num_elements \
-                or metadata.dbtype._csfrm != bind_info.csfrm:
+                or metadata.dbtype._csfrm != bind_info.csfrm \
+                or metadata.objtype is not bind_info.objtype:
             bind_info.ora_type_num = metadata.dbtype._ora_type_num
             bind_info.csfrm = metadata.dbtype._csfrm
             bind_info.is_array = var_impl.is_array
@@ -422,6 +424,7 @@ cdef class Statement:
             bind_info.buffer_size = metadata.buffer_size
             bind_info.precision = metadata.precision
             bind_info.scale = metadata.scale
+            bind_info.objtype = metadata.objtype
             self._binds_changed = True
             caps = cursor_impl._conn_impl._protocol._caps
             bind_info.is_long = caps.is_long(metadata)
