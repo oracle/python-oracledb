@@ -22,6 +22,10 @@ Thin Mode Changes
 #)  Fixed TCPS certificate name matching when a SCAN listener redirects to a
     database node
     (`issue 615 <https://github.com/oracle/python-oracledb/issues/615>`__).
+#)  Errors ``ORA-00022: invalid session id`` and
+    ``ORA-00031: session marked for kill`` are no longer considered dead
+    connection errors since they do not actually result in a dead connection
+    (`issue 639 <https://github.com/oracle/python-oracledb/issues/639>`__).
 #)  Fixed bug that caused ORA-00600 [kopp2ucoll233] and a closed connection
     when binding a nested table of objects containing a null element
     (`issue 640 <https://github.com/oracle/python-oracledb/issues/640>`__).
